@@ -1,0 +1,36 @@
+{
+  "model_used": "simulation",
+  "n_experts": 8,
+  "n_categories": 7,
+  "expert_frequency": {
+    "0": 0.1489795918367347,
+    "1": 0.15510204081632653,
+    "2": 0.15510204081632653,
+    "3": 0.12244897959183673,
+    "4": 0.10816326530612246,
+    "5": 0.11836734693877551,
+    "6": 0.08775510204081632,
+    "7": 0.10408163265306122
+  },
+  "hypothesis_H5": {
+    "description": "MoE models use sparse expert activation",
+    "mean_sparsity": 0.36969113763215133,
+    "mean_gini": 0.5440104918485612,
+    "supported": false,
+    "interpretation": "PARTIAL"
+  },
+  "hypothesis_H6": {
+    "description": "MoE experts specialize for different input types",
+    "mean_specialization": 0.37839667022817647,
+    "n_specialized_experts": 4,
+    "total_experts": 8,
+    "supported": true,
+    "interpretation": "SUPPORTED"
+  },
+  "summary": {
+    "mean_sparsity": 0.36969113763215133,
+    "mean_gini": 0.5440104918485612,
+    "mean_specialization": 0.37839667022817647,
+    "n_specialized_experts": 4
+  }
+}

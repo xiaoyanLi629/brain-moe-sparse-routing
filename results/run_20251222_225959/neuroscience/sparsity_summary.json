@@ -1,0 +1,10 @@
+{
+  "n_subjects": 20,
+  "n_tasks": 7,
+  "n_parcels": 360,
+  "mean_gini": 0.4587374031374452,
+  "std_gini": 0.02440059858864457,
+  "mean_active_regions": 18.0,
+  "high_eff_mean_sparsity": 0.10363915868600602,
+  "low_eff_mean_sparsity": 0.0675454728982449
+}

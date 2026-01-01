@@ -1,0 +1,106 @@
+{
+  "0": {
+    "dominant_category": "mathematical",
+    "selectivity": 0.3835616438356164,
+    "category_distribution": {
+      "scientific": 0.1506849315068493,
+      "social": 0.1095890410958904,
+      "emotional": 0.0410958904109589,
+      "procedural": 0.0684931506849315,
+      "narrative": 0.1232876712328767,
+      "mathematical": 0.3835616438356164,
+      "risk_decision": 0.1232876712328767
+    }
+  },
+  "1": {
+    "dominant_category": "scientific",
+    "selectivity": 0.34210526315789475,
+    "category_distribution": {
+      "scientific": 0.34210526315789475,
+      "social": 0.039473684210526314,
+      "emotional": 0.02631578947368421,
+      "procedural": 0.039473684210526314,
+      "narrative": 0.09210526315789473,
+      "mathematical": 0.3026315789473684,
+      "risk_decision": 0.15789473684210525
+    }
+  },
+  "2": {
+    "dominant_category": "social",
+    "selectivity": 0.2894736842105263,
+    "category_distribution": {
+      "scientific": 0.05263157894736842,
+      "social": 0.2894736842105263,
+      "emotional": 0.27631578947368424,
+      "procedural": 0.05263157894736842,
+      "narrative": 0.13157894736842105,
+      "mathematical": 0.039473684210526314,
+      "risk_decision": 0.15789473684210525
+    }
+  },
+  "3": {
+    "dominant_category": "emotional",
+    "selectivity": 0.31666666666666665,
+    "category_distribution": {
+      "scientific": 0.08333333333333333,
+      "social": 0.23333333333333334,
+      "emotional": 0.31666666666666665,
+      "procedural": 0.03333333333333333,
+      "narrative": 0.13333333333333333,
+      "mathematical": 0.08333333333333333,
+      "risk_decision": 0.11666666666666667
+    }
+  },
+  "4": {
+    "dominant_category": "procedural",
+    "selectivity": 0.4339622641509434,
+    "category_distribution": {
+      "scientific": 0.018867924528301886,
+      "social": 0.1320754716981132,
+      "emotional": 0.09433962264150944,
+      "procedural": 0.4339622641509434,
+      "narrative": 0.1320754716981132,
+      "mathematical": 0.018867924528301886,
+      "risk_decision": 0.16981132075471697
+    }
+  },
+  "5": {
+    "dominant_category": "procedural",
+    "selectivity": 0.43103448275862066,
+    "category_distribution": {
+      "scientific": 0.034482758620689655,
+      "social": 0.10344827586206896,
+      "emotional": 0.10344827586206896,
+      "procedural": 0.43103448275862066,
+      "narrative": 0.10344827586206896,
+      "mathematical": 0.05172413793103448,
+      "risk_decision": 0.1724137931034483
+    }
+  },
+  "6": {
+    "dominant_category": "narrative",
+    "selectivity": 0.4186046511627907,
+    "category_distribution": {
+      "scientific": 0.13953488372093023,
+      "social": 0.023255813953488372,
+      "emotional": 0.06976744186046512,
+      "procedural": 0.13953488372093023,
+      "narrative": 0.4186046511627907,
+      "mathematical": 0.09302325581395349,
+      "risk_decision": 0.11627906976744186
+    }
+  },
+  "7": {
+    "dominant_category": "narrative",
+    "selectivity": 0.4117647058823529,
+    "category_distribution": {
+      "scientific": 0.21568627450980393,
+      "social": 0.058823529411764705,
+      "emotional": 0.0,
+      "procedural": 0.09803921568627451,
+      "narrative": 0.4117647058823529,
+      "mathematical": 0.0196078431372549,
+      "risk_decision": 0.19607843137254902
+    }
+  }
+}

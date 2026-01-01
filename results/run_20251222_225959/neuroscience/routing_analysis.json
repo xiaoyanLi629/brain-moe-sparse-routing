@@ -1,0 +1,101 @@
+{
+  "selectivity": {
+    "WM": 0.9952947024196626,
+    "MOTOR": 1.0004616126546495,
+    "LANGUAGE": 1.0004788488641967,
+    "SOCIAL": 0.9950752143940639,
+    "RELATIONAL": 0.996723331652909,
+    "EMOTION": 0.9964601880844736,
+    "GAMBLING": 0.9952160782919867
+  },
+  "dominant_networks": {
+    "WM": "VIS",
+    "MOTOR": "SMN",
+    "LANGUAGE": "DAN",
+    "SOCIAL": "VAN",
+    "RELATIONAL": "SMN",
+    "EMOTION": "VAN",
+    "GAMBLING": "VAN"
+  },
+  "expected_match": {
+    "WM": {
+      "expected": [
+        "FPN",
+        "DAN"
+      ],
+      "actual": "VIS",
+      "match": false
+    },
+    "MOTOR": {
+      "expected": [
+        "SMN"
+      ],
+      "actual": "SMN",
+      "match": true
+    },
+    "LANGUAGE": {
+      "expected": [
+        "Language",
+        "FPN"
+      ],
+      "actual": "DAN",
+      "match": false
+    },
+    "SOCIAL": {
+      "expected": [
+        "DMN",
+        "TPJ"
+      ],
+      "actual": "VAN",
+      "match": false
+    },
+    "RELATIONAL": {
+      "expected": [
+        "FPN",
+        "Parietal"
+      ],
+      "actual": "SMN",
+      "match": false
+    },
+    "EMOTION": {
+      "expected": [
+        "Limbic",
+        "Amygdala"
+      ],
+      "actual": "VAN",
+      "match": false
+    },
+    "GAMBLING": {
+      "expected": [
+        "Reward",
+        "FPN"
+      ],
+      "actual": "VAN",
+      "match": false
+    }
+  },
+  "consistency": {
+    "high": 0.6781827437078107,
+    "low": 0.6038278004471086
+  },
+  "hypothesis_H2": {
+    "description": "Different tasks activate different specialized network modules",
+    "mean_selectivity": 0.997101425194563,
+    "expected_network_matches": 1,
+    "total_tasks": 7,
+    "match_rate": 0.14285714285714285,
+    "supported": false,
+    "interpretation": "SUPPORTED"
+  },
+  "hypothesis_H3": {
+    "description": "High-efficiency individuals show more consistent routing patterns",
+    "high_consistency": 0.6781827437078107,
+    "low_consistency": 0.6038278004471086,
+    "t_statistic": 3.1444374545101126,
+    "p_value": 0.0022693933796623894,
+    "cohens_d": 0.6703963178369682,
+    "supported": true,
+    "significant": true,
+    "interpretation": "SUPPORTED"
+  }
+}

@@ -1,0 +1,315 @@
+{
+  "subjects": [
+    "100206",
+    "100307",
+    "100408",
+    "100610",
+    "101006",
+    "101107",
+    "101309",
+    "101915",
+    "102008",
+    "102311",
+    "102513",
+    "102614",
+    "102715",
+    "102816",
+    "103111",
+    "103212",
+    "103414",
+    "103515",
+    "104416",
+    "104820"
+  ],
+  "tasks": [
+    "WM",
+    "MOTOR",
+    "LANGUAGE",
+    "SOCIAL",
+    "RELATIONAL",
+    "EMOTION",
+    "GAMBLING"
+  ],
+  "n_parcels": 360,
+  "successful_extractions": 140,
+  "failed_extractions": 0,
+  "per_subject": {
+    "100206": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "100307": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "100408": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "100610": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "101006": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "101107": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "101309": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "101915": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "102008": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "102311": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "102513": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "102614": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "102715": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "102816": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "103111": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "103212": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "103414": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "103515": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "104416": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    },
+    "104820": {
+      "tasks_extracted": [
+        "WM",
+        "MOTOR",
+        "LANGUAGE",
+        "SOCIAL",
+        "RELATIONAL",
+        "EMOTION",
+        "GAMBLING"
+      ],
+      "tasks_failed": []
+    }
+  },
+  "per_task": {
+    "WM": {
+      "mean": -6.908054375445418e-18,
+      "std": 1.0,
+      "n_success": 20
+    },
+    "MOTOR": {
+      "mean": -8.388351741612294e-18,
+      "std": 1.0,
+      "n_success": 20
+    },
+    "LANGUAGE": {
+      "mean": 3.7007434154171887e-19,
+      "std": 0.9999999999999999,
+      "n_success": 20
+    },
+    "SOCIAL": {
+      "mean": 7.894919286223335e-18,
+      "std": 1.0,
+      "n_success": 20
+    },
+    "RELATIONAL": {
+      "mean": -2.4671622769447923e-19,
+      "std": 1.0,
+      "n_success": 20
+    },
+    "EMOTION": {
+      "mean": -9.25185853854297e-18,
+      "std": 1.0,
+      "n_success": 20
+    },
+    "GAMBLING": {
+      "mean": 7.894919286223335e-18,
+      "std": 1.0,
+      "n_success": 20
+    }
+  }
+}
