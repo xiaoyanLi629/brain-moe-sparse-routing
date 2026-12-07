@@ -1,4 +1,0 @@
-comparison,brain_metric,moe_metric,correlation,p_value,significant
-Structural Similarity,Task-Network Matrix,Category-Expert Matrix,0.21319968961916216,0.141334000452859,False
-Sparsity Pattern,Activation Sparsity,Routing Sparsity,-0.025083143074732882,0.9574309281891663,False
-Specialization Level,Mean = 0.997,Mean = 0.378,,2.9782595719481645e-13,False

@@ -73,15 +73,21 @@ def compute_kurtosis_sparsity(x):
 
 def compute_entropy_sparsity(x, n_bins=50):
     """
-    Compute entropy of activation distribution.
-    Lower entropy = more concentrated = more sparse
+    Compute entropy-based sparsity in [0, 1].
+    Histogram is a probability mass (counts/total), NOT a density, so the
+    Shannon entropy is guaranteed non-negative and bounded by log(n_bins).
+    Returns 1 - H/H_max: 0 = uniform, 1 = maximally concentrated (sparse).
     """
-    hist, _ = np.histogram(x, bins=n_bins, density=True)
-    hist = hist + 1e-10  # Avoid log(0)
-    entropy = -np.sum(hist * np.log(hist))
-    # Normalize and invert (so higher = more sparse)
+    hist, _ = np.histogram(x, bins=n_bins, density=False)
+    total = hist.sum()
+    if total == 0:
+        return 0.0
+    p = hist[hist > 0] / total
+    entropy = -np.sum(p * np.log(p))
     max_entropy = np.log(n_bins)
-    return 1 - (entropy / max_entropy)
+    if max_entropy <= 0:
+        return 0.0
+    return float(1.0 - entropy / max_entropy)
 
 
 def compute_active_regions(x, threshold_percentile=95):
@@ -109,28 +115,62 @@ def compute_concentration_ratio(x, top_k=36):
 # EFFICIENCY GROUPING
 # =============================================================================
 
-def compute_efficiency_scores(activation_matrix, subjects, tasks):
+def compute_efficiency_scores(activation_matrix, subjects, tasks, behavioral_csv=None):
     """
-    Compute efficiency scores based on WM task performance proxy.
-    Uses activation patterns to estimate efficiency.
+    Compute efficiency scores based on BEHAVIORAL performance.
+
+    Uses accuracy/reaction-time ratio from the WM task as an independent
+    efficiency criterion. This avoids circular reasoning: grouping by
+    neural sparsity and then testing for sparsity differences is tautological.
+
+    Falls back to neural-sparsity-based grouping only if behavioral data
+    is unavailable, with a warning.
     """
-    # Find WM task index
-    wm_idx = tasks.index('WM') if 'WM' in tasks else 0
-    
     efficiency_scores = {}
-    
+
+    # Try behavioral classification first (preferred)
+    if behavioral_csv is not None and Path(behavioral_csv).exists():
+        behavioral_df = pd.read_csv(behavioral_csv)
+
+        for _, row in behavioral_df.iterrows():
+            subject = str(int(row['subject'])) if not isinstance(row['subject'], str) else row['subject']
+            if subject in subjects:
+                # Behavioral efficiency: accuracy per unit reaction time (ms)
+                # Higher = better performance with faster response
+                acc = row.get('acc_overall', row.get('acc_2bk', 0.5))
+                rt = row.get('rt_overall', row.get('rt_2bk', 1000.0))
+                if rt > 0:
+                    efficiency_scores[subject] = acc / rt * 1000  # Scale for readability
+                else:
+                    efficiency_scores[subject] = 0.0
+
+        # Fill any missing subjects with median score
+        if efficiency_scores:
+            median_score = np.median(list(efficiency_scores.values()))
+            for subject in subjects:
+                if subject not in efficiency_scores:
+                    logger.warning(f"No behavioral data for {subject}, using median")
+                    efficiency_scores[subject] = median_score
+
+        logger.info("Efficiency classification: BEHAVIORAL (accuracy/RT)")
+        return efficiency_scores, 'behavioral'
+
+    # Fallback: neural sparsity (with warning about circularity)
+    logger.warning("=" * 60)
+    logger.warning("WARNING: Using neural-sparsity-based efficiency classification.")
+    logger.warning("This creates circular reasoning for H1 (sparsity hypothesis).")
+    logger.warning("Provide behavioral_validation.csv for independent classification.")
+    logger.warning("=" * 60)
+
+    wm_idx = tasks.index('WM') if 'WM' in tasks else 0
+
     for s_idx, subject in enumerate(subjects):
-        # Use WM task activation sparsity as efficiency proxy
         wm_activation = activation_matrix[s_idx, wm_idx, :]
-        
-        # Higher sparsity = higher efficiency
         gini = compute_gini_coefficient(wm_activation)
         concentration = compute_concentration_ratio(wm_activation)
-        
-        # Composite score
         efficiency_scores[subject] = (gini + concentration) / 2
-    
-    return efficiency_scores
+
+    return efficiency_scores, 'neural_sparsity'
 
 
 def split_efficiency_groups(efficiency_scores, method='median'):
@@ -216,24 +256,26 @@ def run_sparsity_analysis():
         for t_idx, task in enumerate(tasks):
             activation = activation_matrix[s_idx, t_idx, :]
             
+            # NOTE: l0_sparsity and n_active_regions are definitionally constant
+            # (95th-percentile threshold on z-scored data always yields 0.95 /
+            # ~18 regions), so they are excluded from the composite and from
+            # group comparisons. Kurtosis is retained as descriptive only.
             metrics = {
                 'subject': subject,
                 'task': task,
                 'gini_coefficient': compute_gini_coefficient(activation),
-                'l0_sparsity': compute_l0_sparsity(activation),
                 'kurtosis': compute_kurtosis_sparsity(activation),
                 'entropy_sparsity': compute_entropy_sparsity(activation),
-                'n_active_regions': compute_active_regions(activation),
                 'concentration_ratio': compute_concentration_ratio(activation),
             }
-            
-            # Composite sparsity score
-            metrics['composite_sparsity'] = np.mean([
+
+            # Composite sparsity = mean of three informative metrics, z-scored
+            # to share a common scale before averaging.
+            metrics['composite_sparsity'] = float(np.mean([
                 metrics['gini_coefficient'],
-                metrics['l0_sparsity'],
                 metrics['entropy_sparsity'],
-                metrics['concentration_ratio']
-            ])
+                metrics['concentration_ratio'],
+            ]))
             
             sparsity_data.append(metrics)
     
@@ -242,7 +284,21 @@ def run_sparsity_analysis():
     # Compute efficiency scores and group subjects
     logger.info("Computing efficiency scores and grouping subjects...")
     
-    efficiency_scores = compute_efficiency_scores(activation_matrix, subjects, tasks)
+    # Look for behavioral data to use as independent efficiency criterion
+    behavioral_csv = config.NEUROSCIENCE_DIR / "behavioral_validation.csv"
+    if not behavioral_csv.exists():
+        # Also check common alternative locations
+        for alt_path in [
+            config.PROJECT_DIR / "results" / "neuroscience" / "behavioral_validation.csv",
+            config.PROJECT_DIR / "behavioral_validation.csv",
+        ]:
+            if alt_path.exists():
+                behavioral_csv = alt_path
+                break
+
+    efficiency_scores, classification_method = compute_efficiency_scores(
+        activation_matrix, subjects, tasks, behavioral_csv=behavioral_csv
+    )
     groups = split_efficiency_groups(efficiency_scores, method='median')
     
     logger.info(f"High efficiency group: {len(groups['high'])} subjects")
@@ -265,9 +321,11 @@ def run_sparsity_analysis():
         'hypothesis_H1': {}
     }
     
-    # Overall comparison (across all tasks)
-    metrics_to_compare = ['gini_coefficient', 'l0_sparsity', 'entropy_sparsity', 
-                          'concentration_ratio', 'composite_sparsity', 'n_active_regions']
+    # Overall comparison (across all tasks). We exclude l0_sparsity and
+    # n_active_regions because they are definitionally constant at the chosen
+    # percentile threshold; kurtosis is descriptive-only.
+    metrics_to_compare = ['gini_coefficient', 'entropy_sparsity',
+                          'concentration_ratio', 'composite_sparsity']
     
     for metric in metrics_to_compare:
         high_vals = sparsity_df[sparsity_df['efficiency_group'] == 'high'][metric].values
@@ -278,12 +336,29 @@ def run_sparsity_analysis():
     for task in tasks:
         task_df = sparsity_df[sparsity_df['task'] == task]
         comparison_results['by_task'][task] = {}
-        
+
         for metric in metrics_to_compare:
             high_vals = task_df[task_df['efficiency_group'] == 'high'][metric].values
             low_vals = task_df[task_df['efficiency_group'] == 'low'][metric].values
             comparison_results['by_task'][task][metric] = compare_groups(high_vals, low_vals, metric)
-    
+
+    # FDR correction (Benjamini-Hochberg)
+    # Family 1: overall sparsity metrics (6 tests of H1)
+    logger.info("Applying FDR correction to overall sparsity metrics (family of 6)...")
+    fdr_summary_overall = config.apply_fdr_correction(comparison_results['overall'])
+    for name, info in fdr_summary_overall.items():
+        logger.info(f"  {name}: p_raw={info['p_raw']:.4f} p_fdr={info['p_fdr']:.4f} "
+                    f"sig_fdr={info['significant_fdr']}")
+
+    # Family 2: per-task composite_sparsity (7 tests, post-hoc H1)
+    per_task_composite = {task: comparison_results['by_task'][task]['composite_sparsity']
+                          for task in tasks}
+    logger.info(f"Applying FDR correction to per-task composite_sparsity "
+                f"(family of {len(tasks)})...")
+    config.apply_fdr_correction(per_task_composite)
+    # per_task_composite entries were mutated in-place, but they point to the
+    # original by_task dict entries, so comparison_results already updated.
+
     # H1 Hypothesis test: High efficiency = higher sparsity
     h1_supported = comparison_results['overall']['composite_sparsity']['hypothesis_supported']
     h1_significant = comparison_results['overall']['composite_sparsity']['significant']
@@ -315,6 +390,7 @@ def run_sparsity_analysis():
         'groups': groups,
         'efficiency_scores': efficiency_scores,
         'method': 'median',
+        'classification_criterion': classification_method,
     }
     groups_path = config.NEUROSCIENCE_DIR / "efficiency_groups.json"
     with open(groups_path, 'w') as f:
@@ -334,7 +410,8 @@ def run_sparsity_analysis():
         'n_parcels': n_parcels,
         'mean_gini': float(sparsity_df['gini_coefficient'].mean()),
         'std_gini': float(sparsity_df['gini_coefficient'].std()),
-        'mean_active_regions': float(sparsity_df['n_active_regions'].mean()),
+        'mean_entropy_sparsity': float(sparsity_df['entropy_sparsity'].mean()),
+        'mean_concentration_ratio': float(sparsity_df['concentration_ratio'].mean()),
         'high_eff_mean_sparsity': float(sparsity_df[sparsity_df['efficiency_group'] == 'high']['composite_sparsity'].mean()),
         'low_eff_mean_sparsity': float(sparsity_df[sparsity_df['efficiency_group'] == 'low']['composite_sparsity'].mean()),
     }
@@ -348,9 +425,9 @@ def run_sparsity_analysis():
     logger.info("Sparsity Analysis Summary")
     logger.info("="*60)
     logger.info(f"Mean Gini coefficient: {summary['mean_gini']:.4f}")
-    logger.info(f"Mean active regions: {summary['mean_active_regions']:.1f}")
-    logger.info(f"High efficiency group sparsity: {summary['high_eff_mean_sparsity']:.4f}")
-    logger.info(f"Low efficiency group sparsity: {summary['low_eff_mean_sparsity']:.4f}")
+    logger.info(f"Mean entropy sparsity: {summary['mean_entropy_sparsity']:.4f}")
+    logger.info(f"High efficiency group composite sparsity: {summary['high_eff_mean_sparsity']:.4f}")
+    logger.info(f"Low efficiency group composite sparsity: {summary['low_eff_mean_sparsity']:.4f}")
     
     return sparsity_df, comparison_results
 

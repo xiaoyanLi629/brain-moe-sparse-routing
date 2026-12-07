@@ -42,20 +42,55 @@ logger = config.setup_logging('routing_patterns')
 # NETWORK ASSIGNMENT
 # =============================================================================
 
+_PARCEL_NETWORK_CACHE = {'map': None}
+
+
 def assign_parcels_to_networks(n_parcels=360, n_networks=7):
     """
-    Assign parcels to networks.
-    Uses simplified assignment based on parcel index ranges.
-    In practice, this would use actual network labels from HCP.
+    Assign each of the 360 Glasser cortical parcels to one of the 7 Yeo-like
+    networks (`config.NETWORK_ORDER`) using the Cole-Anticevic 12-network
+    CIFTI (mapped to Yeo-7 via `config.COLE_TO_YEO7`).
+
+    Falls back to the old index-based assignment only if the atlas files are
+    absent, with a logged warning. Returns a dict {parcel_idx: 'NET'}.
     """
-    parcels_per_network = n_parcels // n_networks
-    network_names = config.NETWORK_ORDER
-    
+    if _PARCEL_NETWORK_CACHE['map'] is not None:
+        return _PARCEL_NETWORK_CACHE['map']
+
+    import nibabel as nib
+    glasser = config.GLASSER_INDICES_CIFTI
+    cole    = config.COLE_NETWORK_CIFTI
+    if not (glasser.exists() and cole.exists()):
+        logger.warning(
+            "Atlas files missing (%s or %s); falling back to index-based "
+            "network assignment. This is not a real Yeo-7 mapping.",
+            glasser, cole
+        )
+        pp = n_parcels // n_networks
+        fallback = {i: config.NETWORK_ORDER[min(i // pp, n_networks - 1)]
+                    for i in range(n_parcels)}
+        _PARCEL_NETWORK_CACHE['map'] = fallback
+        return fallback
+
+    g_data = nib.load(str(glasser)).get_fdata().flatten().astype(int)
+    n_data = nib.load(str(cole)).get_fdata().flatten().astype(int)
     assignments = {}
-    for i in range(n_parcels):
-        network_idx = min(i // parcels_per_network, n_networks - 1)
-        assignments[i] = network_names[network_idx]
-    
+    for pid in range(1, n_parcels + 1):
+        mask = g_data == pid
+        if not mask.any():
+            continue
+        nets = n_data[mask]
+        nets = nets[nets > 0]
+        if len(nets) == 0:
+            continue
+        modal_cole = int(np.bincount(nets).argmax())
+        yeo = config.COLE_TO_YEO7.get(modal_cole)
+        if yeo is None:
+            continue
+        assignments[pid - 1] = yeo  # store 0-indexed parcel id
+    _PARCEL_NETWORK_CACHE['map'] = assignments
+    logger.info("Loaded real HCP-MMP/Cole-Anticevic -> Yeo-7 mapping "
+                "(%d parcels assigned)", len(assignments))
     return assignments
 
 
@@ -82,19 +117,48 @@ def compute_selectivity_index(task_network_matrix):
     """
     Compute selectivity index for each task.
     Higher = task activates specific networks more selectively.
+    NOTE: This (max-mean)/max metric saturates near 1.0 when averaged
+    across subjects. Use compute_entropy_selectivity() for a more
+    discriminative metric.
     """
     selectivity = {}
-    
+
     for task_idx, task in enumerate(config.TASK_ORDER):
         activation = task_network_matrix[task_idx, :]
         max_act = np.max(activation)
         mean_act = np.mean(activation)
-        
+
         if max_act > 0:
             selectivity[task] = (max_act - mean_act) / max_act
         else:
             selectivity[task] = 0.0
-    
+
+    return selectivity
+
+
+def compute_entropy_selectivity(task_network_matrix):
+    """
+    Compute entropy-based selectivity for each task.
+    Uses normalized entropy of the activation distribution across networks.
+    Returns values between 0 (uniform across networks) and 1 (single network).
+    More discriminative than (max-mean)/max for cross-domain comparison.
+    """
+    n_tasks, n_networks = task_network_matrix.shape
+    selectivity = {}
+
+    for task_idx, task in enumerate(config.TASK_ORDER):
+        activation = np.abs(task_network_matrix[task_idx, :])
+        total = np.sum(activation)
+        if total > 0:
+            proportions = activation / total
+            # Shannon entropy (base 2)
+            entropy = -np.sum(proportions * np.log2(proportions + 1e-10))
+            max_entropy = np.log2(n_networks)
+            # Invert: 1 = maximally selective, 0 = uniform
+            selectivity[task] = 1.0 - (entropy / max_entropy) if max_entropy > 0 else 0.0
+        else:
+            selectivity[task] = 0.0
+
     return selectivity
 
 
@@ -236,9 +300,16 @@ def run_routing_analysis():
     # Compute overall task-network matrix
     overall_matrix = np.mean(list(routing_profiles.values()), axis=0)
     
-    # Compute selectivity indices
+    # Compute selectivity indices.
+    # PRIMARY: entropy-based selectivity (bounded [0, 1], not saturated).
+    # DESCRIPTIVE: (max-mean)/max, known to saturate near 1 on 7-network
+    # vectors and therefore not used for hypothesis decisions.
     logger.info("Computing task selectivity indices...")
-    selectivity = compute_selectivity_index(overall_matrix)
+    entropy_selectivity = compute_entropy_selectivity(overall_matrix)
+    selectivity_maxmean = compute_selectivity_index(overall_matrix)
+    # `selectivity` continues to be the name referenced downstream; point it
+    # at the entropy-based metric so H2 decisions use the unsaturated one.
+    selectivity = entropy_selectivity
     
     # Identify dominant networks per task
     task_network_activation = {}
@@ -317,14 +388,26 @@ def run_routing_analysis():
     mean_selectivity = np.mean(list(selectivity.values()))
     n_matched = sum(1 for t in tasks if expected_match[t]['match'])
     
+    # H2 decision now uses the entropy-based selectivity (primary) AND the
+    # canonical match rate. A threshold of 0.3 on entropy_selectivity means
+    # "activation noticeably concentrated on one network"; 0 would be uniform.
+    mean_maxmean = float(np.mean(list(selectivity_maxmean.values()))) if selectivity_maxmean else 0.0
     h2_result = {
         'description': 'Different tasks activate different specialized network modules',
-        'mean_selectivity': float(mean_selectivity),
+        'mean_selectivity_entropy': float(mean_selectivity),
+        'mean_selectivity_maxmean_DEPRECATED': mean_maxmean,
         'expected_network_matches': int(n_matched),
         'total_tasks': int(len(tasks)),
         'match_rate': float(n_matched / len(tasks)),
         'supported': bool(mean_selectivity > 0.3 and n_matched >= len(tasks) // 2),
-        'interpretation': 'SUPPORTED' if mean_selectivity > 0.3 else 'PARTIAL'
+        'interpretation': ('SUPPORTED' if (mean_selectivity > 0.3 and n_matched >= len(tasks) // 2)
+                           else 'PARTIALLY SUPPORTED' if (mean_selectivity > 0.3 and n_matched < len(tasks) // 2)
+                           else 'NOT SUPPORTED'),
+        'note': (f'Entropy-based selectivity mean={mean_selectivity:.3f} '
+                 f'(0 = uniform across networks, 1 = single network). '
+                 f'{n_matched}/{len(tasks)} tasks matched canonically predicted networks. '
+                 f'(The (max-mean)/max index saturates near 1 on 7-element vectors '
+                 f'and is reported descriptively only: {mean_maxmean:.3f}).'),
     }
     
     logger.info(f"H2 Result: {h2_result['interpretation']}")
@@ -373,6 +456,7 @@ def run_routing_analysis():
     # Analysis results
     analysis_results = {
         'selectivity': selectivity,
+        'entropy_selectivity': entropy_selectivity,
         'dominant_networks': dominant_networks,
         'expected_match': expected_match,
         'consistency': consistency,

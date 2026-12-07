@@ -20,6 +20,8 @@ PROJECT_DIR = Path(__file__).parent.parent
 sys.path.insert(0, str(PROJECT_DIR))
 
 import numpy as np
+
+from s03_routing_patterns import compute_entropy_selectivity
 import pandas as pd
 from scipy import stats
 from scipy.spatial.distance import cosine, correlation
@@ -36,6 +38,10 @@ from configs import config
 config.ensure_run_directories()
 
 logger = config.setup_logging('cross_domain_comparison')
+
+# Seven cognitive task categories (brain) / seven input categories (MoE).
+# Uniform allocation over them is the chance baseline in both domains.
+N_CATEGORIES = 7
 
 # =============================================================================
 # COMPARISON FUNCTIONS
@@ -91,7 +97,9 @@ def compute_sparsity_correlation(brain_sparsity, moe_sparsity):
     }
 
 
-def compute_specialization_similarity(brain_selectivity, moe_specialization):
+def compute_specialization_similarity(brain_selectivity, moe_specialization,
+                                      task_network_matrix=None,
+                                      n_permutations=10000):
     """
     Compare specialization patterns.
     """
@@ -107,23 +115,66 @@ def compute_specialization_similarity(brain_selectivity, moe_specialization):
     else:
         moe_vals = moe_specialization
     
-    # Compute summary statistics comparison
+    # Compute summary statistics.
     brain_mean = np.mean(brain_vals)
     moe_mean = np.mean(moe_vals)
-    
-    # Test if distributions are similar
-    if len(brain_vals) >= 3 and len(moe_vals) >= 3:
-        t_stat, p_value = stats.ttest_ind(brain_vals, moe_vals)
-    else:
-        t_stat, p_value = 0, 1
-    
+
+    # NOTE (revision, Reviewer 1): the independent-samples t-test that used to
+    # sit here has been removed. Brain selectivity is an entropy-based score over
+    # 7 Yeo networks; MoE specialization is a dominant-category weight fraction
+    # over experts. Different quantities, different scales, different numbers of
+    # units: a t-test between them has no sampling model and is not interpretable.
+    # The old `similar = (p > 0.05)` was worse still, treating failure to reject as
+    # positive evidence of equivalence.
+    #
+    # An earlier attempt at this fix divided BOTH scores by 1/7. That is the chance
+    # value of the MoE metric only. The brain's normalised-entropy score is 0 under
+    # uniform allocation, not 1/7, so dividing it by 1/7 measures it against a
+    # baseline it does not have. Each metric now gets the null it actually needs:
+    #   MoE   : analytic. Uniform routing puts a dominant-category share at 1/7.
+    #   Brain : permutation. Shuffle the task-network matrix to break the
+    #           task-network association and see where the observed score falls.
+    MOE_UNIFORM_BASELINE = 1.0 / N_CATEGORIES
+    moe_ratio = float(moe_mean / MOE_UNIFORM_BASELINE)
+
+    brain_null = None
+    if task_network_matrix is not None:
+        rng = np.random.default_rng(20260712)
+        flat = np.asarray(task_network_matrix).ravel()
+        shape = np.asarray(task_network_matrix).shape
+        null = []
+        for _ in range(n_permutations):
+            perm = rng.permutation(flat).reshape(shape)
+            sel = compute_entropy_selectivity(perm)
+            vals = list(sel.values()) if isinstance(sel, dict) else sel
+            null.append(float(np.mean(vals)))
+        null = np.array(null)
+        brain_null = {
+            'method': 'permutation of the task-network matrix',
+            'n_permutations': int(n_permutations),
+            'seed': 20260712,
+            'null_mean': float(null.mean()),
+            'null_sd': float(null.std()),
+            'observed': float(brain_mean),
+            'ratio_to_null': float(brain_mean / null.mean()) if null.mean() else None,
+            'p_value': float((null >= brain_mean).mean()),
+        }
+
     return {
         'brain_mean_specialization': float(brain_mean),
         'moe_mean_specialization': float(moe_mean),
-        'difference': float(brain_mean - moe_mean),
-        't_statistic': float(t_stat),
-        'p_value': float(p_value),
-        'similar': bool(p_value > 0.05),  # Not significantly different = similar
+        'moe_uniform_baseline': float(MOE_UNIFORM_BASELINE),
+        'moe_ratio_to_chance': round(moe_ratio, 3),
+        'brain_chance_model': brain_null,
+        'scales_are_commensurable': False,
+        'note': (
+            'Brain and MoE specialization scores are NOT on a common scale and are '
+            'not compared to each other. Each is referred to its own null: the MoE '
+            'metric to its analytic uniform value 1/7, the brain metric to a '
+            'permutation null (its uniform value is 0, not 1/7). No cross-domain '
+            'significance test is performed. The cross-domain evidence on selectivity '
+            'is the similarity structure, not these scores.'
+        ),
     }
 
 
@@ -232,7 +283,9 @@ def run_cross_domain_comparison():
     # 3. Specialization similarity
     logger.info("3. Specialization comparison...")
     brain_selectivity = brain_routing.get('selectivity', {})
-    spec_comp = compute_specialization_similarity(brain_selectivity, moe_specialization)
+    spec_comp = compute_specialization_similarity(
+        brain_selectivity, moe_specialization,
+        task_network_matrix=brain_routing.get('task_network_matrix'))
     comparison_results['specialization_comparison'] = spec_comp
     
     # 4. Routing pattern similarity

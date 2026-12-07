@@ -24,6 +24,8 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from scipy.cluster.hierarchy import linkage, fcluster
+import networkx as nx
+from networkx.algorithms.community import louvain_communities
 import pickle
 import json
 from tqdm import tqdm
@@ -97,31 +99,45 @@ def compute_modularity(connectivity, community_assignments):
 
 
 def detect_communities_hierarchical(connectivity, n_communities=7):
-    """
-    Detect communities using hierarchical clustering.
-    """
-    # Convert to distance matrix
+    """Ward hierarchical clustering with fixed k; kept for back-compat only."""
     similarity = np.abs(connectivity)
     np.fill_diagonal(similarity, 0)
-    
-    # Handle case where all values are the same
     if np.std(similarity) < 1e-10:
         return np.zeros(len(connectivity), dtype=int)
-    
-    # Use 1 - similarity as distance
     distance = 1 - similarity
     distance = np.clip(distance, 0, 2)
-    
-    # Condense distance matrix
     condensed = distance[np.triu_indices(len(distance), k=1)]
-    
-    # Hierarchical clustering
     try:
         Z = linkage(condensed, method='ward')
         communities = fcluster(Z, n_communities, criterion='maxclust')
-        return communities - 1  # 0-indexed
-    except:
+        return communities - 1
+    except Exception:
         return np.zeros(len(connectivity), dtype=int)
+
+
+def detect_communities_louvain(connectivity, resolution=1.0, seed=0):
+    """
+    Louvain community detection on the absolute-valued connectivity matrix.
+
+    Returns a 1-D integer label array with community id per node. The number
+    of communities is decided by the algorithm, not pre-specified.
+    """
+    W = np.abs(connectivity).copy()
+    np.fill_diagonal(W, 0.0)
+    # Drop near-zero edges to keep the graph sparse enough for Louvain
+    W[W < 1e-6] = 0.0
+    if W.sum() == 0:
+        return np.zeros(len(W), dtype=int)
+    G = nx.from_numpy_array(W)
+    try:
+        comms = louvain_communities(G, resolution=resolution, seed=seed, weight='weight')
+    except Exception:
+        return detect_communities_hierarchical(connectivity, n_communities=7)
+    labels = np.zeros(len(W), dtype=int)
+    for c_idx, nodes in enumerate(comms):
+        for n in nodes:
+            labels[n] = c_idx
+    return labels
 
 
 def compute_module_segregation(connectivity, community_assignments):
@@ -223,8 +239,9 @@ def run_modularity_analysis():
         connectivity = compute_functional_connectivity(subject_activation)
         connectivity_matrices[subject] = connectivity
         
-        # Detect communities
-        communities = detect_communities_hierarchical(connectivity, n_communities=7)
+        # Detect communities via Louvain (primary), as described in manuscript
+        # Methods. Number of communities is determined by the algorithm.
+        communities = detect_communities_louvain(connectivity, resolution=1.0, seed=0)
         community_assignments[subject] = communities
         
         # Compute modularity metrics
@@ -268,18 +285,50 @@ def run_modularity_analysis():
             'cohens_d': float(cohens_d),
             'significant': bool(p_value < 0.05)
         }
-    
+
+    # FDR correction across the 3 network-organization metrics (H4 family)
+    logger.info("Applying FDR correction to modularity family (3 metrics)...")
+    fdr_summary = config.apply_fdr_correction(comparison_results)
+    for name, info in fdr_summary.items():
+        logger.info(f"  {name}: p_raw={info['p_raw']:.4f} p_fdr={info['p_fdr']:.4f} "
+                    f"sig_fdr={info['significant_fdr']}")
+
     # H4: Higher modularity in efficient individuals
+    mod_d = comparison_results['modularity_Q']['cohens_d']
+    mod_p = comparison_results['modularity_Q']['p_value']
+    seg_p = comparison_results['segregation']['p_value']
+    part_p = comparison_results['mean_participation']['p_value']
+    mod_p_fdr = comparison_results['modularity_Q'].get('p_value_fdr', mod_p)
+    seg_p_fdr = comparison_results['segregation'].get('p_value_fdr', seg_p)
+    part_p_fdr = comparison_results['mean_participation'].get('p_value_fdr', part_p)
+
+    # Determine interpretation based on direction AND significance
+    if mod_d > 0 and mod_p < 0.05:
+        h4_interp = 'SUPPORTED'
+    elif mod_d < 0 and mod_p < 0.05:
+        h4_interp = 'REVERSED'
+    elif mod_d > 0:
+        h4_interp = 'TREND'
+    else:
+        h4_interp = 'NOT SUPPORTED'
+
     h4_result = {
         'description': 'High-efficiency individuals have clearer functional module boundaries',
-        'modularity_difference': float(comparison_results['modularity_Q']['cohens_d']),
+        'modularity_difference': float(mod_d),
         'segregation_difference': float(comparison_results['segregation']['cohens_d']),
-        'supported': bool(comparison_results['modularity_Q']['cohens_d'] > 0),
-        'significant': bool(comparison_results['modularity_Q']['p_value'] < 0.05),
-        'interpretation': 'SUPPORTED' if (
-            comparison_results['modularity_Q']['cohens_d'] > 0 and 
-            comparison_results['modularity_Q']['p_value'] < 0.05
-        ) else 'TREND' if comparison_results['modularity_Q']['cohens_d'] > 0 else 'NOT SUPPORTED'
+        'participation_difference': float(comparison_results['mean_participation']['cohens_d']),
+        'supported': bool(mod_d > 0 and mod_p < 0.05),
+        'significant': bool(mod_p < 0.05),
+        'interpretation': h4_interp,
+        'note': (
+            f'Modularity Q: d={mod_d:.2f}, p={mod_p:.3f} (FDR {mod_p_fdr:.3f}, '
+            f'{"sig" if mod_p_fdr < 0.05 else "n.s."}); '
+            f'Segregation: p={seg_p:.3f} (FDR {seg_p_fdr:.3f}, '
+            f'{"sig" if seg_p_fdr < 0.05 else "n.s."}); '
+            f'Participation: p={part_p:.3f} (FDR {part_p_fdr:.3f}, '
+            f'{"sig" if part_p_fdr < 0.05 else "n.s."}). '
+            f'{"Only modularity Q reached FDR-corrected significance." if (mod_p_fdr < 0.05 and seg_p_fdr >= 0.05 and part_p_fdr >= 0.05) else ""}'
+        )
     }
     
     logger.info(f"H4 Result: {h4_result['interpretation']}")

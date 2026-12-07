@@ -1,7 +1,7 @@
 """
 =============================================================================
-Project Configuration: Sparse Routing in Biological and Artificial Neural Networks
-CogSci 2026 Submission
+Project Configuration: Do Foundation Models Think Like Efficient Brains?
+Tsinghua Science and Technology (journal) submission
 =============================================================================
 
 "Sparse Routing in Biological and Artificial Neural Networks: 
@@ -20,9 +20,11 @@ from datetime import datetime
 # =============================================================================
 
 # Base paths
-PROJECT_ROOT = Path(__file__).parent.parent.parent  # CogSci directory
-DATA_ROOT = PROJECT_ROOT / "data"
-PROJECT_DIR = PROJECT_ROOT / "project_2"
+# PROJECT_DIR is this project's root (one level up from configs/)
+PROJECT_DIR = Path(__file__).parent.parent
+# DATA_ROOT lives inside the project directory to keep data isolated per-project.
+# Override via environment variable if needed:
+DATA_ROOT = Path(os.environ.get('HCP_DATA_ROOT', str(PROJECT_DIR / "data")))
 
 # =============================================================================
 # TIMESTAMPED RUN DIRECTORY
@@ -92,11 +94,20 @@ for d in [LOGS_DIR, MODELS_DIR]:
 # =============================================================================
 
 def get_subject_list():
-    """Get list of all available subjects"""
+    """Get list of all available HCP subjects in DATA_ROOT"""
     subjects = []
-    for item in DATA_ROOT.iterdir():
-        if item.is_dir() and item.name.isdigit():
-            subjects.append(item.name)
+    if DATA_ROOT.exists():
+        for item in DATA_ROOT.iterdir():
+            if item.is_dir() and item.name.isdigit():
+                subjects.append(item.name)
+    else:
+        import logging
+        logging.getLogger(__name__).warning(
+            f"DATA_ROOT not found: {DATA_ROOT}. "
+            f"Set HCP_DATA_ROOT environment variable or ensure data directory exists. "
+            f"Pipeline stages that require raw fMRI data will fail; "
+            f"stages using pre-computed results (activation_matrix.pkl) will still work."
+        )
     return sorted(subjects)
 
 SUBJECTS = get_subject_list()
@@ -123,41 +134,102 @@ TASKS = {
     'LANGUAGE': {
         'name': 'Language',
         'cognitive_domain': 'Language Processing',
-        'expected_networks': ['Language', 'FPN'],
+        # Yeo-7 mapping: language-selective regions load mainly onto FPN
+        # (temporo-parietal) and VAN. 'Language' and 'TPJ' are outside the
+        # Yeo-7 set and have been removed from the expected list.
+        'expected_networks': ['FPN', 'VAN'],
         'runs': ['LR', 'RL'],
         'contrasts': ['story_vs_math', 'math_vs_story'],
     },
     'SOCIAL': {
         'name': 'Social Cognition',
         'cognitive_domain': 'Theory of Mind',
-        'expected_networks': ['DMN', 'TPJ'],
+        # Theory-of-mind studies implicate DMN; TPJ is part of DMN/VAN in
+        # Yeo-7 and is dropped as a standalone label here.
+        'expected_networks': ['DMN'],
         'runs': ['LR', 'RL'],
         'contrasts': ['mental_vs_rnd'],
     },
     'RELATIONAL': {
         'name': 'Relational Processing',
         'cognitive_domain': 'Reasoning',
-        'expected_networks': ['FPN', 'Parietal'],
+        # Relational reasoning: FPN + DAN in Yeo-7; 'Parietal' is not a
+        # Yeo-7 label and has been removed.
+        'expected_networks': ['FPN', 'DAN'],
         'runs': ['LR', 'RL'],
         'contrasts': ['rel_vs_match'],
     },
     'EMOTION': {
         'name': 'Emotion',
         'cognitive_domain': 'Emotion Processing',
-        'expected_networks': ['Limbic', 'Amygdala'],
+        # Emotion face-matching engages LIM (ventromedial PFC) in Yeo-7;
+        # 'Amygdala' is subcortical and outside the cortical Yeo-7 set.
+        'expected_networks': ['LIM'],
         'runs': ['LR', 'RL'],
         'contrasts': ['faces_vs_shapes'],
     },
     'GAMBLING': {
         'name': 'Gambling',
         'cognitive_domain': 'Decision Making',
-        'expected_networks': ['Reward', 'FPN'],
+        # Reward/decision: FPN in Yeo-7; 'Reward' is not a Yeo-7 label.
+        'expected_networks': ['FPN'],
         'runs': ['LR', 'RL'],
         'contrasts': ['punish_vs_reward', 'reward_vs_punish'],
     },
 }
 
 TASK_ORDER = ['WM', 'MOTOR', 'LANGUAGE', 'SOCIAL', 'RELATIONAL', 'EMOTION', 'GAMBLING']
+
+
+# =============================================================================
+# CANONICAL TASK CONTRASTS (EV-level, matched to HCP EVs/*.txt filenames)
+# =============================================================================
+#
+# For each task, `positive` and `negative` are lists of EV (regressor) names
+# whose betas are averaged separately; the task-evoked activation is then
+# mean(positive betas) - mean(negative betas). If `negative` is empty, the
+# activation is mean(positive betas) (task vs. implicit baseline).
+#
+# EV names are matched case-insensitively and by substring. These substrings
+# are aligned with the HCP S1200 EV files observed in the data directory.
+
+TASK_CONTRASTS = {
+    'WM': {
+        # 2-back vs. 0-back across all stimulus types (body/faces/places/tools)
+        'positive': ['2bk_body', '2bk_faces', '2bk_places', '2bk_tools'],
+        'negative': ['0bk_body', '0bk_faces', '0bk_places', '0bk_tools'],
+    },
+    'MOTOR': {
+        # All movement conditions vs. cue
+        'positive': ['lf', 'rf', 'lh', 'rh', 't'],
+        'negative': ['cue'],
+    },
+    'LANGUAGE': {
+        # Story vs. math
+        'positive': ['story'],
+        'negative': ['math'],
+    },
+    'SOCIAL': {
+        # Mental (theory-of-mind) vs. random-motion control
+        'positive': ['mental'],
+        'negative': ['rnd'],
+    },
+    'RELATIONAL': {
+        # Relational reasoning vs. control matching
+        'positive': ['relation'],
+        'negative': ['match'],
+    },
+    'EMOTION': {
+        # Fear faces vs. neutral shapes
+        'positive': ['fear'],
+        'negative': ['neut'],
+    },
+    'GAMBLING': {
+        # Reward (win) vs. punishment (loss)
+        'positive': ['win'],
+        'negative': ['loss'],
+    },
+}
 
 # =============================================================================
 # BRAIN NETWORK DEFINITIONS (YEO 7 NETWORKS + EXTENDED)
@@ -203,6 +275,44 @@ NETWORKS = {
 
 NETWORK_ORDER = ['VIS', 'SMN', 'DAN', 'VAN', 'LIM', 'FPN', 'DMN']
 NETWORK_COLORS = {net: info['color'] for net, info in NETWORKS.items()}
+
+# =============================================================================
+# ATLAS FILES (HCP-MMP1.0 Glasser 360 + Cole-Anticevic 12-network partition)
+# =============================================================================
+# Provided by the Cole-Anticevic Net Partition repository
+# (https://github.com/ColeLab/ColeAnticevicNetPartition). The 360-parcel Glasser
+# index file and the 12-network CIFTI dlabel together allow us to assign every
+# grayordinate to a real HCP-MMP parcel, and every parcel to a network. We then
+# collapse the 12 Cole-Anticevic networks to the 7 Yeo-like networks we use
+# throughout the paper.
+
+ATLAS_DIR = DATA_ROOT / "_atlas"
+GLASSER_INDICES_CIFTI = ATLAS_DIR / "Glasser360Indices_LR.dscalar.nii"
+COLE_NETWORK_CIFTI = ATLAS_DIR / "CortexSubcortex_ColeAnticevic_NetPartition_wSubcorGSR_netassignments_LR.dlabel.nii"
+
+# Cole-Anticevic network id -> Yeo-7-like label
+# The mapping groups each Cole-Anticevic network to the closest Yeo-7 network:
+#   Visual1/Visual2       -> VIS
+#   Somatomotor/Auditory  -> SMN
+#   Dorsal-attention      -> DAN
+#   Cingulo-Opercular/Language/Ventral-Multimodal -> VAN (ventral attention / salience / language)
+#   Orbito-Affective      -> LIM
+#   Frontoparietal/Posterior-Multimodal -> FPN
+#   Default               -> DMN
+COLE_TO_YEO7 = {
+    1:  'VIS',   # Visual1
+    2:  'VIS',   # Visual2
+    3:  'SMN',   # Somatomotor
+    4:  'VAN',   # Cingulo-Opercular
+    5:  'DAN',   # Dorsal-attention
+    6:  'VAN',   # Language
+    7:  'FPN',   # Frontoparietal
+    8:  'SMN',   # Auditory
+    9:  'DMN',   # Default
+    10: 'FPN',   # Posterior-Multimodal
+    11: 'VAN',   # Ventral-Multimodal
+    12: 'LIM',   # Orbito-Affective
+}
 
 # =============================================================================
 # HCP-MMP PARCELLATION
@@ -357,7 +467,7 @@ COLORMAPS = {
 # Figure parameters
 FIGURE_PARAMS = {
     'dpi': 300,
-    'formats': ['png', 'svg'],
+    'formats': ['pdf'],
     'font_family': 'Arial',
     'font_size': {
         'title': 16,
@@ -397,21 +507,21 @@ FIGURE_PARAMS = {
 # =============================================================================
 
 def get_task_fmri_path(subject, task, run='LR'):
-    """Get path to task fMRI data"""
-    return (DATA_ROOT / subject / "MNINonLinear" / "Results" / 
-            f"tfMRI_{task}_{run}" / 
-            f"tfMRI_{task}_{run}_Atlas_MSMAll_hp0_clean_rclean_tclean.dtseries.nii")
+    """Get path to task fMRI data (HCP MSMAll-aligned, ICA-FIX cleaned)."""
+    return (DATA_ROOT / subject / "MNINonLinear" / "Results" /
+            f"tfMRI_{task}_{run}" /
+            f"tfMRI_{task}_{run}_Atlas_MSMAll.dtseries.nii")
 
 def get_task_evs_path(subject, task, run='LR'):
     """Get path to task EVs directory"""
-    return (DATA_ROOT / subject / "MNINonLinear" / "Results" / 
+    return (DATA_ROOT / subject / "MNINonLinear" / "Results" /
             f"tfMRI_{task}_{run}" / "EVs")
 
 def get_rest_fmri_path(subject, run='REST1_LR'):
     """Get path to resting-state fMRI data"""
     run_name = f"rfMRI_{run}"
-    return (DATA_ROOT / subject / "MNINonLinear" / "Results" / 
-            run_name / f"{run_name}_Atlas_MSMAll_hp2000_clean_rclean_tclean.dtseries.nii")
+    return (DATA_ROOT / subject / "MNINonLinear" / "Results" /
+            run_name / f"{run_name}_Atlas_MSMAll.dtseries.nii")
 
 def get_structural_path(subject, modality='T1w'):
     """Get path to structural MRI"""
@@ -495,4 +605,47 @@ def compute_selectivity_index(activation_matrix, axis=0):
     mean_activation = np.mean(activation_matrix, axis=axis)
     selectivity = (max_activation - mean_activation) / (max_activation + 1e-8)
     return selectivity
+
+
+def apply_fdr_correction(comparison_dict, p_value_key='p_value',
+                          alpha=None, method='fdr_bh'):
+    """Apply FDR (Benjamini-Hochberg) correction to a dict of comparison results.
+
+    Mutates each sub-dict to add 'p_value_fdr' and 'significant_fdr' fields.
+    The family = all entries in `comparison_dict` that have `p_value_key`.
+
+    Args:
+        comparison_dict: {name: {'p_value': float, ...}, ...}
+        p_value_key: key holding the raw p-value (default 'p_value')
+        alpha: significance threshold (default STATS_PARAMS['alpha'])
+        method: multipletests method (default 'fdr_bh')
+
+    Returns:
+        dict mapping name -> {'p_raw', 'p_fdr', 'significant_fdr'} for logging.
+    """
+    from statsmodels.stats.multitest import multipletests
+    if alpha is None:
+        alpha = STATS_PARAMS['alpha']
+
+    names = []
+    pvals = []
+    for name, entry in comparison_dict.items():
+        if isinstance(entry, dict) and p_value_key in entry:
+            names.append(name)
+            pvals.append(float(entry[p_value_key]))
+
+    if not pvals:
+        return {}
+
+    reject, pvals_corrected, _, _ = multipletests(pvals, alpha=alpha, method=method)
+
+    summary = {}
+    for name, p_raw, p_fdr, rej in zip(names, pvals, pvals_corrected, reject):
+        comparison_dict[name]['p_value_fdr'] = float(p_fdr)
+        comparison_dict[name]['significant_fdr'] = bool(rej)
+        comparison_dict[name]['fdr_method'] = method
+        comparison_dict[name]['fdr_family_size'] = len(pvals)
+        summary[name] = {'p_raw': p_raw, 'p_fdr': float(p_fdr),
+                          'significant_fdr': bool(rej)}
+    return summary
 

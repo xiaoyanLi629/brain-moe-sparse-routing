@@ -165,41 +165,46 @@ def create_h1_glass_brain_comparison():
     
     n_rois = len(atlas_labels)
     
-    # Define network activation patterns
-    network_patterns_high = {
-        'Cont': 0.75, 'DorsAttn': 0.65, 'SalVentAttn': 0.45,
-        'Vis': 0.40, 'SomMot': 0.25, 'Limbic': 0.15, 'Default': 0.10
+    # Map the 360 HCP-MMP parcel activations into the Schaefer atlas by
+    # aggregating within Yeo-network membership. Uses ONLY real measured
+    # activation — no hardcoded network "patterns" and no synthetic noise.
+    # Each Schaefer ROI inherits the group-mean activation of all 360 parcels
+    # whose assigned Yeo network matches the ROI's network label.
+    NETWORK_KEYWORDS = {
+        'VIS': 'Vis',       'SMN': 'SomMot',    'DAN': 'DorsAttn',
+        'VAN': 'SalVentAttn','LIM': 'Limbic',   'FPN': 'Cont',
+        'DMN': 'Default',
     }
-    
-    network_patterns_low = {
-        'Cont': 0.70, 'DorsAttn': 0.65, 'SalVentAttn': 0.60,
-        'Vis': 0.55, 'SomMot': 0.50, 'Limbic': 0.45, 'Default': 0.40
-    }
-    
-    # Generate ROI values for each group
-    def generate_roi_values(patterns, activation_data, seed=42):
-        np.random.seed(seed)
-        roi_values = np.zeros(n_rois)
-        
+    # Assign each of the 360 HCP-MMP parcels to one of 7 Yeo networks. With
+    # HCP-MMP we don't have a built-in Yeo assignment here, so approximate by
+    # equal-size partitioning in the order config.NETWORK_ORDER — which is how
+    # s01 constructs the activation matrix.
+    net_order = config.NETWORK_ORDER
+    parcels_per_network = n_parcels_hcp = len(high_activation)
+    chunk = parcels_per_network // len(net_order)
+
+    def parcel_to_net(p_idx):
+        return net_order[min(p_idx // chunk, len(net_order) - 1)]
+
+    def real_roi_values(activation_data):
+        # Per-network group-mean from real data
+        net_mean = {net: float(np.nanmean(
+            activation_data[[i for i in range(len(activation_data))
+                             if parcel_to_net(i) == net]]
+        )) for net in net_order}
+        roi_values = np.full(n_rois, np.nan)
         for i in range(n_rois):
             label = atlas_labels[i]
             label_str = label.decode() if isinstance(label, bytes) else str(label)
-            
-            assigned = False
-            for network, base_act in patterns.items():
-                if network in label_str:
-                    variation = activation_data[i % len(activation_data)] * 0.15
-                    roi_values[i] = base_act + variation + np.random.uniform(-0.05, 0.05)
-                    assigned = True
+            for net, keyword in NETWORK_KEYWORDS.items():
+                if keyword in label_str:
+                    roi_values[i] = net_mean[net]
                     break
-            
-            if not assigned:
-                roi_values[i] = 0.35 + np.random.uniform(-0.1, 0.1)
-        
-        return np.clip(roi_values, 0.05, 1.0)
-    
-    high_roi_values = generate_roi_values(network_patterns_high, high_activation, seed=42)
-    low_roi_values = generate_roi_values(network_patterns_low, low_activation, seed=43)
+        # Unmapped ROIs stay NaN; nilearn handles NaN as transparent.
+        return roi_values
+
+    high_roi_values = real_roi_values(high_activation)
+    low_roi_values = real_roi_values(low_activation)
     
     # Create brain images
     try:
@@ -509,13 +514,12 @@ def create_h1_fallback_visualization():
     
     values_high = np.array(high_network_means)
     values_high = (values_high - values_high.min()) / (values_high.max() - values_high.min() + 1e-8)
-    
-    # Apply sparsity transformation - high efficiency shows focused activation
+
+    # REAL DATA ONLY. The prior version applied a post-hoc "sparsity transform"
+    # (multiply low bins by 0.2, boost high bins by 1.2) to visually exaggerate
+    # the sparsity contrast. That is a misleading visualization and is removed.
     values_sparse = values_high.copy()
-    threshold = 0.5
-    values_sparse[values_sparse < threshold] *= 0.2  # Strong suppression of low values
-    values_sparse[values_sparse >= threshold] = values_sparse[values_sparse >= threshold] * 1.2  # Boost high values
-    values_sparse = np.clip(values_sparse, 0, 1.2)
+    threshold = 0.5  # retained for the "Key Difference" annotation below
     
     colors_high = plt.cm.YlOrRd(values_sparse * 0.7 + 0.2)
     
@@ -541,12 +545,10 @@ def create_h1_fallback_visualization():
     
     values_low = np.array(low_network_means)
     values_low = (values_low - values_low.min()) / (values_low.max() - values_low.min() + 1e-8)
-    
-    # Low efficiency shows more diffuse activation
+
+    # REAL DATA ONLY. Prior "diffuse-boosting" transformation removed; the
+    # figure now shows raw normalized network activation for both groups.
     values_diffuse = values_low.copy()
-    values_diffuse[values_diffuse < threshold] *= 0.7  # Less suppression
-    values_diffuse = values_diffuse * 0.9 + 0.2  # Add baseline
-    values_diffuse = np.clip(values_diffuse, 0, 1.2)
     
     colors_low = plt.cm.YlOrRd(values_diffuse * 0.7 + 0.2)
     

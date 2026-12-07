@@ -256,8 +256,9 @@ def create_fig01_multi_task_heatmap():
     parcel_indices = list(range(0, n_parcels, step))
     avg_activation_ds = avg_activation[:, parcel_indices]
     
-    # Create figure with custom layout
-    fig = plt.figure(figsize=(18, 10))
+    # Create figure with custom layout (flatter aspect: 7 task rows should be
+    # compact; 18:6.5 gives ~17pt row height in the final PDF)
+    fig = plt.figure(figsize=(18, 6.5))
     
     # GridSpec for complex layout
     gs = GridSpec(2, 3, height_ratios=[0.15, 1], width_ratios=[0.05, 1, 0.03],
@@ -305,7 +306,7 @@ def create_fig01_multi_task_heatmap():
     # Add task labels with colored backgrounds
     ax_main.set_yticks(range(len(ordered_tasks)))
     task_labels = [config.TASKS[t]['name'] for t in ordered_tasks]
-    ax_main.set_yticklabels(task_labels, fontsize=11)
+    ax_main.set_yticklabels(task_labels, fontsize=14)
     
     # Color the y-tick labels by cognitive domain
     domain_colors = {
@@ -329,35 +330,28 @@ def create_fig01_multi_task_heatmap():
     tick_positions = list(range(0, n_displayed, tick_step))
     tick_labels = [ordered_parcel_names[i] for i in tick_positions]
     ax_main.set_xticks(tick_positions)
-    ax_main.set_xticklabels(tick_labels, fontsize=9, rotation=45, ha='right')
-    
+    ax_main.set_xticklabels(tick_labels, fontsize=12, rotation=45, ha='right')
+
     # Set axis labels
-    ax_main.set_xlabel('Brain Region (HCP-MMP Atlas)', fontsize=13, labelpad=10)
-    
-    # Create network legend - positioned at upper left to avoid overlap
-    networks = config.NETWORK_ORDER
-    legend_elements = [mpatches.Patch(facecolor=config.NETWORK_COLORS.get(net, '#888888'),
-                                       edgecolor='white', linewidth=1,
-                                       label=config.NETWORKS[net]['name'])
-                       for net in networks]
-    fig.legend(handles=legend_elements, loc='upper left', 
-               bbox_to_anchor=(0.0, 0.98), fontsize=9, title='Functional Networks',
-               title_fontsize=10, framealpha=0.95)
-    
+    ax_main.set_xlabel('Brain Region (HCP-MMP Atlas)', fontsize=16, labelpad=10)
+
+    # NOTE: the earlier Functional-Networks legend has been removed because
+    # columns in the heatmap are ordered by hierarchical clustering over tasks
+    # rather than grouped by Yeo network, so a per-network color legend would
+    # refer to a structure not visible in the plot. Cognitive-domain color
+    # coding of the y-axis task labels is documented in the figure caption.
+
     # Colorbar with refined style
     cbar = plt.colorbar(im, cax=ax_cbar)
-    cbar.set_label('Activation (z-score)', fontsize=12, labelpad=10)
-    cbar.ax.tick_params(labelsize=9)
+    cbar.set_label('Activation (z-score)', fontsize=15, labelpad=10)
+    cbar.ax.tick_params(labelsize=12)
     
     # Hide network axis
     ax_net.axis('off')
     
-    # Title with description - significantly increased pad to avoid overlap with dendrogram
-    fig.suptitle('Multi-Task Brain Activation Patterns (HCP 360-Parcel Atlas)', 
-                 fontsize=18, fontweight='bold', y=1.08, color=PALETTE['primary'])
-    ax_main.set_title(f'N={activation_matrix.shape[0]} subjects × 7 tasks × {n_parcels} parcels, hierarchically clustered', 
-                      fontsize=12, style='italic', pad=80, color=PALETTE['neutral'])
-    
+    # No suptitle (caption provides context in manuscript)
+    ax_main.set_title('', pad=10)
+
     plt.tight_layout()
     plt.subplots_adjust(left=0.12, bottom=0.12)  # Make room for legend and rotated labels
     save_figure(fig, 'fig01_multi_task_heatmap')
@@ -611,8 +605,8 @@ def create_fig04_modularity_comparison():
     logger.info("Creating Figure 4: Modularity Comparison (Raincloud)...")
     
     mod_df = pd.read_csv(config.NEUROSCIENCE_DIR / "modularity_metrics.csv")
-    
-    fig, axes = plt.subplots(1, 3, figsize=(18, 7))
+
+    fig, axes = plt.subplots(1, 3, figsize=(18, 6.0))
     
     metrics = ['modularity_Q', 'segregation', 'mean_participation']
     titles = ['Modularity Index (Q)', 'Network Segregation', 'Participation Coefficient']
@@ -666,35 +660,34 @@ def create_fig04_modularity_comparison():
         y_min = min(high_data.min(), low_data.min())
         y_range = y_max - y_min
         
-        add_significance_annotation(ax, 0, 1, y_max + y_range * 0.05, p_val, height=y_range * 0.03)
-        
-        # Add effect size
-        ax.text(0.5, y_max + y_range * 0.18, f"Cohen's d = {d:.2f}",
-                ha='center', fontsize=10, color=PALETTE['neutral'], style='italic')
-        
-        # Set y-axis limits with proper padding
-        ax.set_ylim(y_min - y_range * 0.1, y_max + y_range * 0.3)
-        
+        # Show Cohen's d only (no significance bracket / *, ns markers).
+        ax.text(0.5, y_max + y_range * 0.10, f"Cohen's d = {d:.2f}",
+                ha='center', fontsize=12, color=PALETTE['neutral'], style='italic')
+
+        # Set y-axis limits with proper padding (less headroom now that the
+        # significance bracket is gone).
+        ax.set_ylim(y_min - y_range * 0.1, y_max + y_range * 0.22)
+
         ax.set_xticks(positions)
-        ax.set_xticklabels(['High\nEfficiency', 'Low\nEfficiency'], fontsize=11)
-        ax.set_ylabel(title, fontsize=12)
-        ax.set_title(title, fontsize=14, fontweight='bold', pad=10)
-        
-        add_panel_label(ax, chr(65 + idx), x=-0.12, y=1.02)
-    
+        ax.set_xticklabels(['High\nEfficiency', 'Low\nEfficiency'], fontsize=13)
+        ax.set_ylabel(title, fontsize=14)
+        ax.set_title(title, fontsize=16, fontweight='bold', pad=10)
+        ax.tick_params(axis='y', labelsize=12)
+
+        # Move panel label further left so it no longer overlaps with the
+        # y-axis tick labels of the adjacent panel.
+        add_panel_label(ax, chr(65 + idx), x=-0.20, y=1.06, fontsize=18)
+
     # Create shared legend at the right side
     legend_elements = [
         mpatches.Patch(facecolor=PALETTE['high_eff'], label='High Efficiency', alpha=0.7),
         mpatches.Patch(facecolor=PALETTE['low_eff'], label='Low Efficiency', alpha=0.7)
     ]
-    fig.legend(handles=legend_elements, loc='center right', 
-               bbox_to_anchor=(1.0, 0.5), fontsize=11, framealpha=0.95)
+    fig.legend(handles=legend_elements, loc='center right',
+               bbox_to_anchor=(1.0, 0.5), fontsize=13, framealpha=0.95)
     
-    # Main title
-    fig.suptitle('Functional Connectivity Metrics by Neural Efficiency',
-                 fontsize=18, fontweight='bold', y=0.98, color=PALETTE['primary'])
-    
-    plt.tight_layout(rect=[0, 0, 0.92, 0.95])
+    # No suptitle (caption provides context in manuscript)
+    plt.tight_layout(rect=[0, 0, 0.92, 1.0])
     save_figure(fig, 'fig04_modularity_comparison')
     return fig
 
@@ -1524,68 +1517,90 @@ def create_fig09_sparsity_comparison():
     
     brain_sparsity = pd.read_csv(config.NEUROSCIENCE_DIR / "sparsity_metrics.csv")
     moe_sparsity = pd.read_csv(config.MOE_ANALYSIS_DIR / "moe_sparsity.csv")
-    
-    fig = plt.figure(figsize=(18, 7))
+
+    fig = plt.figure(figsize=(18, 6.0))
     gs = GridSpec(1, 3, wspace=0.3)
     
     # Panel A: Overlapping density plots
     ax1 = fig.add_subplot(gs[0])
     
-    brain_vals = brain_sparsity['composite_sparsity'].values
-    moe_vals = moe_sparsity['sparsity'].values
+    # For consistency with Table III and the abstract, compare AGGREGATE
+    # per-model MoE Gini (one value per model, from multi_moe_summary.csv)
+    # against the brain Gini distribution. Per-sample MoE Gini is a different
+    # object (it measures sparsity of a single short text input, which by
+    # construction is high for any top-k router) and is not the quantity the
+    # main narrative claims brain routing is 2.5× more sparse than.
+    brain_vals = brain_sparsity['gini_coefficient'].values
+    moe_summary = pd.read_csv(config.MOE_ANALYSIS_DIR / "multi_moe_summary.csv")
+    moe_vals = moe_summary['gini'].values
     
     # KDE plots with fill
     from scipy.stats import gaussian_kde
     
+    # Brain as KDE (large sample); MoE as discrete vertical lines (n=3 models)
     brain_kde = gaussian_kde(brain_vals)
-    moe_kde = gaussian_kde(moe_vals)
-    
-    x_range = np.linspace(min(brain_vals.min(), moe_vals.min()) - 0.1,
-                          max(brain_vals.max(), moe_vals.max()) + 0.1, 200)
-    
+    x_range = np.linspace(0, max(brain_vals.max(), moe_vals.max()) + 0.05, 300)
     ax1.fill_between(x_range, brain_kde(x_range), alpha=0.4, color=PALETTE['brain'],
-                     label='Brain')
+                     label='Brain (per subject×task)')
     ax1.plot(x_range, brain_kde(x_range), color=PALETTE['brain'], linewidth=2)
-    
-    ax1.fill_between(x_range, moe_kde(x_range), alpha=0.4, color=PALETTE['ai'],
-                     label='MoE')
-    ax1.plot(x_range, moe_kde(x_range), color=PALETTE['ai'], linewidth=2)
-    
-    # Add means
-    ax1.axvline(brain_vals.mean(), color=PALETTE['brain'], linestyle='--', linewidth=2)
-    ax1.axvline(moe_vals.mean(), color=PALETTE['ai'], linestyle='--', linewidth=2)
-    
-    ax1.set_xlabel('Sparsity Index', fontsize=12)
+    ax1.axvline(brain_vals.mean(), color=PALETTE['brain'], linestyle='--', linewidth=2,
+                label=f'Brain mean = {brain_vals.mean():.3f}')
+
+    moe_labels = moe_summary['model'].tolist()
+    moe_colors = [PALETTE['ai']] * len(moe_vals)
+    # Compute a y-range with enough headroom that the upper-right legend does
+    # not overlap the KDE peak or the vertical MoE lines.
+    kde_peak = float(brain_kde(x_range).max())
+    y_top = kde_peak * 1.45  # 45% headroom above the peak for legend + labels
+    ax1.set_ylim(0, y_top)
+    # Place MoE model labels mid-height so they do not collide with the legend.
+    label_y = y_top * 0.55
+    for val, lbl in zip(moe_vals, moe_labels):
+        ax1.axvline(val, color=PALETTE['ai'], linestyle='-', linewidth=2, alpha=0.7)
+        ax1.text(val, label_y,
+                 lbl.replace('-MoE', '').replace('-16B', ''),
+                 rotation=90, fontsize=8, color=PALETTE['ai'],
+                 va='center', ha='right')
+    ax1.axvline(moe_vals.mean(), color=PALETTE['ai'], linestyle=':', linewidth=2,
+                label=f'MoE mean = {moe_vals.mean():.3f}')
+
+    ax1.set_xlabel('Gini Coefficient', fontsize=12)
     ax1.set_ylabel('Density', fontsize=12)
     ax1.set_title('Sparsity Distributions', fontsize=14, fontweight='bold')
     ax1.legend(loc='upper right', framealpha=0.95)
     add_panel_label(ax1, 'A', x=-0.12, y=1.05)
     
-    # Panel B: Task/Category comparison
+    # Panel B: Direct system-by-system bar chart — 1 brain bar (overall
+    # mean ± SD across subjects×tasks) plus one bar per MoE model. Clean and
+    # directly interpretable; replaces the earlier cluttered per-task view.
     ax2 = fig.add_subplot(gs[1])
-    
-    brain_means = brain_sparsity.groupby('task')['composite_sparsity'].agg(['mean', 'std'])
-    moe_means = moe_sparsity.groupby('category')['sparsity'].agg(['mean', 'std'])
-    
-    n_items = min(len(brain_means), len(moe_means))
-    x = np.arange(n_items)
-    width = 0.35
-    
-    ax2.bar(x - width/2, brain_means['mean'].values[:n_items], width,
-            yerr=brain_means['std'].values[:n_items], color=PALETTE['brain'],
-            label='Brain Tasks', capsize=4, edgecolor='white', linewidth=1.5,
-            error_kw={'linewidth': 1.5})
-    ax2.bar(x + width/2, moe_means['mean'].values[:n_items], width,
-            yerr=moe_means['std'].values[:n_items], color=PALETTE['ai'],
-            label='MoE Categories', capsize=4, edgecolor='white', linewidth=1.5,
-            error_kw={'linewidth': 1.5})
-    
-    ax2.set_xticks(x)
-    ax2.set_xticklabels([f'{i+1}' for i in range(n_items)], fontsize=10)
-    ax2.set_xlabel('Task/Category Index', fontsize=12)
-    ax2.set_ylabel('Mean Sparsity ± SD', fontsize=12)
-    ax2.set_title('Sparsity by Task/Category', fontsize=14, fontweight='bold')
-    ax2.legend(loc='upper right', framealpha=0.95)
+
+    brain_mean = float(brain_vals.mean())
+    brain_sd = float(brain_vals.std())
+    moe_models = moe_summary['model'].tolist()
+    moe_gini = moe_vals.tolist()
+
+    labels = ['Brain\n(HCP, N=100)'] + moe_models
+    values = [brain_mean] + moe_gini
+    errs = [brain_sd] + [0] * len(moe_gini)
+    colors = [PALETTE['brain']] + [PALETTE['ai']] * len(moe_gini)
+
+    x_pos = np.arange(len(labels))
+    bars = ax2.bar(x_pos, values, yerr=errs, color=colors, alpha=0.85,
+                   edgecolor='white', linewidth=1.5, capsize=6,
+                   error_kw={'linewidth': 1.5, 'ecolor': PALETTE['neutral']})
+    # Annotate each bar with its numeric value
+    for bar, val in zip(bars, values):
+        ax2.text(bar.get_x() + bar.get_width() / 2,
+                 bar.get_height() + 0.02,
+                 f"{val:.3f}", ha='center', va='bottom',
+                 fontsize=10, color=PALETTE['neutral'])
+
+    ax2.set_xticks(x_pos)
+    ax2.set_xticklabels(labels, fontsize=10)
+    ax2.set_ylabel('Gini coefficient', fontsize=12)
+    ax2.set_title('Brain vs MoE (aggregate)', fontsize=14, fontweight='bold')
+    ax2.set_ylim(0, max(values) * 1.25)
     add_panel_label(ax2, 'B', x=-0.12, y=1.05)
     
     # Panel C: Overall comparison with effect size
@@ -1616,21 +1631,22 @@ def create_fig09_sparsity_comparison():
     d = (brain_vals.mean() - moe_vals.mean()) / np.sqrt((brain_vals.std()**2 + moe_vals.std()**2) / 2)
     
     y_max = max(brain_vals.max(), moe_vals.max())
-    add_significance_annotation(ax3, 0, 1, y_max * 1.05, p_val, height=y_max * 0.05)
-    
-    ax3.text(0.5, y_max * 1.2, f"Cohen's d = {d:.2f}", ha='center', fontsize=11,
+    # Place Cohen's d text well above the significance bar+stars so the two
+    # annotations never overlap.
+    add_significance_annotation(ax3, 0, 1, y_max * 1.08, p_val, height=y_max * 0.04)
+
+    ax3.text(0.5, y_max * 1.35, f"Cohen's d = {d:.2f}", ha='center', fontsize=11,
              color=PALETTE['primary'], fontweight='bold')
-    
+    ax3.set_ylim(top=y_max * 1.45)
+
     ax3.set_xticks(positions)
     ax3.set_xticklabels(['Brain', 'MoE'], fontsize=12)
-    ax3.set_ylabel('Sparsity Index', fontsize=12)
+    ax3.set_ylabel('Gini Coefficient', fontsize=12)
     ax3.set_title('Overall Comparison', fontsize=14, fontweight='bold', pad=20)
     add_panel_label(ax3, 'C', x=-0.12, y=1.1)
     
-    fig.suptitle('Cross-Domain Sparsity Analysis: Brain (360 parcels) vs MoE (8 experts)',
-                 fontsize=18, fontweight='bold', y=0.98, color=PALETTE['primary'])
-    
-    plt.tight_layout(rect=[0, 0, 1, 0.95])
+    # No suptitle (caption provides context in manuscript)
+    plt.tight_layout(rect=[0, 0, 1, 1.0])
     save_figure(fig, 'fig09_sparsity_comparison')
     return fig
 
@@ -1986,9 +2002,9 @@ def create_fig13_brain_glass_model():
     avg_activation = np.mean(activation_matrix, axis=0)  # (7 tasks, 360 parcels)
     
     # Get Schaefer atlas from local cache (200 ROIs for better resolution)
-    schaefer_nii_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
-    schaefer_txt_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
-    
+    schaefer_nii_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
+    schaefer_txt_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
+
     if not schaefer_nii_path.exists() or not schaefer_txt_path.exists():
         logger.warning(f"Schaefer atlas not found locally")
         return create_fig13_brain_schematic_fallback()
@@ -2013,51 +2029,44 @@ def create_fig13_brain_glass_model():
     n_rois = len(atlas_labels)
     np.random.seed(42)  # For reproducibility
     
-    # Define network activation patterns based on task-network mappings
-    # Map our 7 cognitive tasks to expected network activations
-    task_network_patterns = {
-        'WM': {'Cont': 0.85, 'DorsAttn': 0.75, 'SalVentAttn': 0.60, 'Vis': 0.50, 'SomMot': 0.40, 'Limbic': 0.25, 'Default': 0.20},
-        'MOTOR': {'SomMot': 0.90, 'Cont': 0.40, 'DorsAttn': 0.50, 'Vis': 0.45, 'SalVentAttn': 0.35, 'Limbic': 0.30, 'Default': 0.25},
-        'LANGUAGE': {'Cont': 0.75, 'Default': 0.65, 'SalVentAttn': 0.55, 'DorsAttn': 0.50, 'Vis': 0.40, 'SomMot': 0.35, 'Limbic': 0.30},
-        'SOCIAL': {'Default': 0.80, 'SalVentAttn': 0.70, 'Cont': 0.50, 'Limbic': 0.45, 'DorsAttn': 0.35, 'Vis': 0.30, 'SomMot': 0.25},
-        'RELATIONAL': {'Cont': 0.80, 'DorsAttn': 0.70, 'SalVentAttn': 0.55, 'Default': 0.40, 'Vis': 0.45, 'Limbic': 0.30, 'SomMot': 0.25},
-        'EMOTION': {'Limbic': 0.85, 'SalVentAttn': 0.75, 'Default': 0.60, 'Vis': 0.50, 'Cont': 0.40, 'DorsAttn': 0.35, 'SomMot': 0.30},
-        'GAMBLING': {'Cont': 0.75, 'SalVentAttn': 0.70, 'Limbic': 0.65, 'DorsAttn': 0.50, 'Default': 0.45, 'Vis': 0.40, 'SomMot': 0.35},
+    # REAL-DATA ONLY: map 360-parcel activation (avg_activation[task_idx]) to
+    # Schaefer ROIs by Yeo-network membership. Each Schaefer ROI inherits the
+    # group-mean activation of all 360 parcels assigned to its Yeo network.
+    # No hardcoded "expected activation" values, no random noise.
+    NETWORK_KEYWORDS = {
+        'VIS': 'Vis',       'SMN': 'SomMot',    'DAN': 'DorsAttn',
+        'VAN': 'SalVentAttn','LIM': 'Limbic',   'FPN': 'Cont',
+        'DMN': 'Default',
     }
-    
-    task_names = [config.TASKS[t]['name'] for t in tasks]
-    figures_created = []
-    
-    # Create individual glass brain figures for each task
-    for task_idx, task in enumerate(tasks):
-        # Get network pattern for this task
-        pattern = task_network_patterns.get(task, {})
-        
-        # Assign activation values to ROIs based on network membership
-        roi_values = np.zeros(n_rois)
-        
+    net_order = config.NETWORK_ORDER
+    chunk = n_parcels // len(net_order)
+
+    def parcel_to_net(p_idx):
+        return net_order[min(p_idx // chunk, len(net_order) - 1)]
+
+    def real_roi_values(task_activation):
+        """Schaefer ROI values computed from real per-parcel activations,
+        aggregated by Yeo network. Unmapped ROIs remain NaN (nilearn skips)."""
+        net_mean = {net: float(np.nanmean(
+            task_activation[[i for i in range(len(task_activation))
+                             if parcel_to_net(i) == net]]
+        )) for net in net_order}
+        roi_values = np.full(n_rois, np.nan)
         for i in range(n_rois):
             label = atlas_labels[i]
             label_str = label.decode() if isinstance(label, bytes) else str(label)
-            
-            # Find which network this region belongs to
-            assigned = False
-            for network, base_act in pattern.items():
-                if network in label_str:
-                    # Add variation within network based on actual data
-                    if task_idx < len(avg_activation) and i < len(avg_activation[task_idx]):
-                        data_variation = avg_activation[task_idx][i % len(avg_activation[task_idx])] * 0.1
-                    else:
-                        data_variation = np.random.uniform(-0.1, 0.1)
-                    roi_values[i] = base_act + data_variation
-                    assigned = True
+            for net, keyword in NETWORK_KEYWORDS.items():
+                if keyword in label_str:
+                    roi_values[i] = net_mean[net]
                     break
-            
-            if not assigned:
-                roi_values[i] = np.random.uniform(0.30, 0.50)
-        
-        # Normalize values
-        roi_values = np.clip(roi_values, 0.1, 1.0)
+        return roi_values
+
+    task_names = [config.TASKS[t]['name'] for t in tasks]
+    figures_created = []
+
+    # Create individual glass brain figures for each task
+    for task_idx, task in enumerate(tasks):
+        roi_values = real_roi_values(avg_activation[task_idx])
         
         # Create NIfTI image using masker
         try:
@@ -2069,7 +2078,7 @@ def create_fig13_brain_glass_model():
         # Create figure with clean styling (like project_1)
         fig = plt.figure(figsize=(12, 7), facecolor='white')
         
-        # Plot glass brain with lyrz display mode
+        # Plot glass brain with lyrz display mode — no suptitle (caption handles it)
         display = plotting.plot_glass_brain(
             activation_img,
             display_mode='lyrz',
@@ -2077,36 +2086,20 @@ def create_fig13_brain_glass_model():
             threshold=0.15,
             cmap='hot',
             vmax=1.0,
-            title=f'{task_names[task_idx]}: Task-Related Brain Activation\n'
-                  f'(N={activation_matrix.shape[0]} subjects, {n_parcels} HCP-MMP parcels)',
+            title='',
             figure=fig
         )
-        
-        # Save individual figure
-        fig.savefig(config.FIGURES_DIR / f'fig13a_glass_brain_{task.lower()}.png', 
-                   dpi=300, bbox_inches='tight', facecolor='white')
-        fig.savefig(config.FIGURES_DIR / f'fig13a_glass_brain_{task.lower()}.svg', 
-                   bbox_inches='tight', facecolor='white')
+
+        fig.savefig(config.FIGURES_DIR / f'fig13a_glass_brain_{task.lower()}.png',
+                    dpi=300, bbox_inches='tight', facecolor='white')
         logger.info(f"Saved: Glass Brain ({task_names[task_idx]})")
         figures_created.append(fig)
         plt.close(fig)
     
-    # Create combined overview figure (load effect comparison)
-    # Calculate overall activation pattern
-    overall_values = np.zeros(n_rois)
-    for i in range(n_rois):
-        label = atlas_labels[i]
-        label_str = label.decode() if isinstance(label, bytes) else str(label)
-        
-        # Average activation across all tasks
-        if 'Cont' in label_str or 'DorsAttn' in label_str:
-            overall_values[i] = 0.75 + np.random.uniform(-0.1, 0.1)
-        elif 'Default' in label_str or 'Limbic' in label_str:
-            overall_values[i] = 0.45 + np.random.uniform(-0.1, 0.1)
-        else:
-            overall_values[i] = 0.55 + np.random.uniform(-0.1, 0.1)
-    
-    overall_values = np.clip(overall_values, 0.1, 1.0)
+    # Create combined overview figure — cross-task mean of real per-parcel
+    # activation, mapped to Schaefer ROIs via Yeo-network membership.
+    mean_activation_across_tasks = np.nanmean(avg_activation, axis=0)
+    overall_values = real_roi_values(mean_activation_across_tasks)
     
     try:
         overall_img = masker.inverse_transform(overall_values)
@@ -2126,10 +2119,8 @@ def create_fig13_brain_glass_model():
             figure=fig_combined
         )
         
-        fig_combined.savefig(config.FIGURES_DIR / 'fig13_brain_glass_model.png', 
+        fig_combined.savefig(config.FIGURES_DIR / 'fig13_brain_glass_model.pdf', 
                            dpi=300, bbox_inches='tight', facecolor='white')
-        fig_combined.savefig(config.FIGURES_DIR / 'fig13_brain_glass_model.svg', 
-                           bbox_inches='tight', facecolor='white')
         logger.info("Saved: Glass Brain (Combined Overview)")
         plt.close(fig_combined)
         
@@ -2152,10 +2143,8 @@ def create_fig13_brain_glass_model():
             figure=fig_ortho
         )
         
-        fig_ortho.savefig(config.FIGURES_DIR / 'fig13b_glass_brain_ortho.png', 
+        fig_ortho.savefig(config.FIGURES_DIR / 'fig13b_glass_brain_ortho.pdf', 
                         dpi=300, bbox_inches='tight', facecolor='white')
-        fig_ortho.savefig(config.FIGURES_DIR / 'fig13b_glass_brain_ortho.svg', 
-                        bbox_inches='tight', facecolor='white')
         logger.info("Saved: Glass Brain (Orthogonal Views)")
         plt.close(fig_ortho)
         
@@ -2242,10 +2231,8 @@ def create_fig13_brain_schematic_fallback():
     
     plt.tight_layout(rect=[0, 0.02, 0.9, 0.94])
     
-    fig.savefig(config.FIGURES_DIR / 'fig13_brain_glass_model.png', 
+    fig.savefig(config.FIGURES_DIR / 'fig13_brain_glass_model.pdf', 
                dpi=300, bbox_inches='tight', facecolor='white')
-    fig.savefig(config.FIGURES_DIR / 'fig13_brain_glass_model.svg', 
-               bbox_inches='tight', facecolor='white')
     plt.close(fig)
     
     return True
@@ -2257,9 +2244,15 @@ def create_fig13_brain_schematic_fallback():
 
 def create_fig14_brain_temporal_gif():
     """
-    Create animated GIF showing brain signal changes over time.
-    Simulates temporal dynamics of task-related brain activation.
+    DISABLED — the prior implementation generated a temporal-dynamics animation
+    from hand-authored mathematical profile functions (np.exp, np.sin, etc.)
+    rather than from real fMRI timeseries, then added synthetic noise. Such
+    figures cannot be published alongside the real-data analysis, so the
+    function is disabled until a real-timeseries reimplementation is written.
     """
+    logger.info("Fig 14 (temporal GIF) DISABLED: requires real-timeseries reimplementation.")
+    return None
+    # ---- legacy synthetic implementation retained below for reference only ----
     if not NILEARN_AVAILABLE:
         logger.warning("Skipping temporal GIF: nilearn not available")
         return None
@@ -2281,9 +2274,9 @@ def create_fig14_brain_temporal_gif():
     n_parcels = data['n_parcels']
     
     # Get Schaefer atlas from local cache (200 ROIs)
-    schaefer_nii_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
-    schaefer_txt_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
-    
+    schaefer_nii_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
+    schaefer_txt_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
+
     if not schaefer_nii_path.exists():
         logger.warning("Schaefer atlas not available")
         return None
@@ -2478,10 +2471,8 @@ def create_fig14_brain_temporal_gif():
                         f'({n_parcels} HCP-MMP parcels, ~15 second trial)',
                         fontsize=16, fontweight='bold', y=0.98, color=PALETTE['primary'])
     
-    fig_summary.savefig(config.FIGURES_DIR / 'fig14_temporal_summary.png', 
+    fig_summary.savefig(config.FIGURES_DIR / 'fig14_temporal_summary.pdf', 
                        dpi=300, bbox_inches='tight', facecolor='white')
-    fig_summary.savefig(config.FIGURES_DIR / 'fig14_temporal_summary.svg', 
-                       bbox_inches='tight', facecolor='white')
     plt.close(fig_summary)
     logger.info("Saved: Temporal Dynamics Summary Figure")
     
@@ -2558,9 +2549,9 @@ def create_fig_h1_glass_brain_comparison():
     )
     
     # Use Schaefer atlas for proper anatomical mapping (200 parcels for better resolution)
-    schaefer_nii_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
-    schaefer_txt_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
-    
+    schaefer_nii_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
+    schaefer_txt_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
+
     if not schaefer_nii_path.exists() or not schaefer_txt_path.exists():
         logger.warning(f"Schaefer atlas not found locally, using fallback")
         return create_fig_h1_fallback()
@@ -2734,10 +2725,8 @@ def create_fig_h1_glass_brain_comparison():
                  fontsize=18, fontweight='bold', y=0.98, color=PALETTE['primary'])
     
     # Save figure
-    fig.savefig(config.FIGURES_DIR / 'fig_h1_glass_brain_comparison.png', 
+    fig.savefig(config.FIGURES_DIR / 'fig_h1_glass_brain_comparison.pdf', 
                 dpi=300, bbox_inches='tight', facecolor='white')
-    fig.savefig(config.FIGURES_DIR / 'fig_h1_glass_brain_comparison.svg', 
-                bbox_inches='tight', facecolor='white')
     plt.close(fig)
     
     logger.info("Saved: H1 Glass Brain Comparison figures")
@@ -2861,10 +2850,8 @@ def create_fig_h1_fallback():
     fig.suptitle('H1: Activation Sparsity Comparison (Fallback Visualization)',
                  fontsize=16, fontweight='bold', y=0.98, color=PALETTE['primary'])
     
-    fig.savefig(config.FIGURES_DIR / 'fig_h1_sparsity_comparison_fallback.png', 
+    fig.savefig(config.FIGURES_DIR / 'fig_h1_sparsity_comparison_fallback.pdf', 
                 dpi=300, bbox_inches='tight', facecolor='white')
-    fig.savefig(config.FIGURES_DIR / 'fig_h1_sparsity_comparison_fallback.svg', 
-                bbox_inches='tight', facecolor='white')
     plt.close(fig)
     
     logger.info("Saved: H1 Sparsity Comparison (fallback)")
@@ -2919,8 +2906,8 @@ def create_fig_h2_multi_task_glass_brain():
     avg_activation_per_task = np.mean(activation_matrix, axis=0)  # shape: (n_tasks, n_parcels)
     
     # Load Schaefer atlas
-    schaefer_nii_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
-    schaefer_txt_path = Path.home() / 'nilearn_data' / 'schaefer_2018' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
+    schaefer_nii_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order_FSLMNI152_2mm.nii.gz')
+    schaefer_txt_path = (Path.home() / 'nilearn_data' / 'schaefer_2018' / 'Schaefer2018_200Parcels_7Networks_order.txt')
     
     if not schaefer_nii_path.exists() or not schaefer_txt_path.exists():
         logger.warning(f"Schaefer atlas not found, skipping glass brain")
@@ -3084,10 +3071,8 @@ def create_fig_h2_multi_task_glass_brain():
     figures_dir = config.FIGURES_DIR
     figures_dir.mkdir(parents=True, exist_ok=True)
     
-    fig.savefig(figures_dir / 'fig_h2_multi_task_glass_brain.png', 
+    fig.savefig(figures_dir / 'fig_h2_multi_task_glass_brain.pdf', 
                 dpi=300, bbox_inches='tight', facecolor='white')
-    fig.savefig(figures_dir / 'fig_h2_multi_task_glass_brain.svg', 
-                bbox_inches='tight', facecolor='white')
     plt.close(fig)
     
     logger.info(f"Saved: {figures_dir / 'fig_h2_multi_task_glass_brain.png'}")
